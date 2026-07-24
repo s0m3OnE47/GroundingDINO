@@ -64,37 +64,48 @@ def main() -> None:
     if not cap.isOpened():
         raise RuntimeError(f"Could not open camera index {args.camera}")
 
-    print(f"Prompt: {args.prompt}")
-    print("Press 'q' to quit.")
+    print(f"Prompt: {args.prompt}", flush=True)
+    print("Press 'q' to quit.", flush=True)
 
+    frame_idx = 0
     while True:
         ok, frame = cap.read()
         if not ok:
-            print("Failed to read frame from camera.")
+            print("Failed to read frame from camera.", flush=True)
             break
 
-        image_source, image_tensor = transform_frame(frame)
-        boxes, logits, phrases = predict(
-            model=model,
-            image=image_tensor,
-            caption=args.prompt,
-            box_threshold=args.box_threshold,
-            text_threshold=args.text_threshold,
-            device=device,
-        )
-        annotated = annotate(
-            image_source=image_source,
-            boxes=boxes,
-            logits=logits,
-            phrases=phrases,
-        )
-        cv2.imshow("Grounding DINO Webcam", annotated)
+        try:
+            image_source, image_tensor = transform_frame(frame)
+            boxes, logits, phrases = predict(
+                model=model,
+                image=image_tensor,
+                caption=args.prompt,
+                box_threshold=args.box_threshold,
+                text_threshold=args.text_threshold,
+                device=device,
+            )
+            annotated = annotate(
+                image_source=image_source,
+                boxes=boxes,
+                logits=logits,
+                phrases=phrases,
+            )
+        except Exception as exc:
+            print(f"Inference failed on frame {frame_idx}: {exc}", flush=True)
+            break
 
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        cv2.imshow("Grounding DINO Webcam", annotated)
+        frame_idx += 1
+        if frame_idx == 1 or frame_idx % 10 == 0:
+            print(f"frame={frame_idx} detections={list(phrases)}", flush=True)
+
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q"):
             break
 
     cap.release()
     cv2.destroyAllWindows()
+    print(f"Stopped after {frame_idx} frames.", flush=True)
 
 
 if __name__ == "__main__":
